@@ -14,7 +14,7 @@ AmauryDoux/skyward-weather and published on its Pages site. Only free U.S. gover
 Usage: python3 wx_feed.py OUT_DIR [--no-grid] [--grid-only] [--tiles 40_0,50_0] [--keep-grid DIR]
 Needs: numpy, eccodes (pip install eccodes; the wheel brings the library).
 """
-import csv, gzip, io, json, math, os, sys, time, urllib.request, xml.etree.ElementTree as ET
+import calendar, re, csv, gzip, io, json, math, os, sys, time, urllib.request, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -96,12 +96,14 @@ def metars():
     for k, n in enumerate(H): col.setdefault(n, []).append(k)
     one = lambda r, n: (r[col[n][0]] if n in col and col[n][0] < len(r) else '')
     out = []
+    print('METAR file:', len(raw), 'lines, header', H[:14], 'first row', rows[1][:14] if len(rows) > 1 else None)
     for r in rows[1:]:
         if not r or len(r) < 5: continue
         c = one(r, 'station_id').strip()
         if not c: continue
-        try: t = int(time.mktime(time.strptime(one(r, 'observation_time'), '%Y-%m-%dT%H:%M:%SZ')) - time.timezone)
-        except Exception: continue
+        m = re.match(r'(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)', one(r, 'observation_time').strip())
+        if not m: continue
+        t = int(calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0, 0)))
         clouds = []
         for a, b in zip(col.get('sky_cover', []), col.get('cloud_base_ft_agl', [])):
             cv = r[a].strip() if a < len(r) else ''

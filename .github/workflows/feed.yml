@@ -1,0 +1,40 @@
+# WXF2: Skyward Dispatch live weather feed. Runs every 30 minutes on a free public repo, builds
+# wx/metar.json, wx/taf.json and wx/g/*.json (NOAA AWC + NOAA GFS, public domain) and deploys them
+# to GitHub Pages. Nothing accumulates: each deploy replaces the last one.
+name: weather feed
+on:
+  schedule: [{cron: '7,37 * * * *'}]
+  workflow_dispatch: {}
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: feed, cancel-in-progress: false}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install numpy eccodes
+      - id: run
+        run: echo "hour=$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: out/wx/g
+          key: gfs-${{ steps.run.outputs.hour }}
+          restore-keys: gfs-
+      - name: build feed
+        run: |
+          # METAR/TAF every run; the model grid only when a newer GFS run is out (wx_feed.py skips an unchanged run)
+          python3 wx_feed.py out
+          touch out/.nojekyll
+          printf '<!doctype html><title>Skyward weather feed</title><p>Data: NOAA Aviation Weather Center and NOAA GFS (public domain).' > out/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: out}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: '${{ steps.d.outputs.page_url }}'}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
